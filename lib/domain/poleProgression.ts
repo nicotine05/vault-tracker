@@ -13,31 +13,82 @@ function isWishlistPole(pole: Pole): boolean {
   return pole.kind === "wishlist";
 }
 
-const LENGTH_STEP_INCHES = 6;
-const WEIGHT_STEP = 10;
+/** Lengths at or below 11'0 use 6" columns; after 11'0 use 2" columns. */
+const ELEVEN_FEET_INCHES = 11 * 12;
+const LENGTH_STEP_TO_ELEVEN_INCHES = 6;
+const LENGTH_STEP_AFTER_ELEVEN_INCHES = 2;
+const WEIGHT_STEP = 5;
 const AXIS_PADDING_LENGTH_INCHES = 6;
-const AXIS_PADDING_WEIGHT = 10;
+const AXIS_PADDING_WEIGHT = 5;
+
+function alignLengthInchesDown(inches: number): number {
+  if (inches <= ELEVEN_FEET_INCHES) {
+    return (
+      Math.floor(inches / LENGTH_STEP_TO_ELEVEN_INCHES) *
+      LENGTH_STEP_TO_ELEVEN_INCHES
+    );
+  }
+
+  const offset = inches - ELEVEN_FEET_INCHES;
+  return (
+    ELEVEN_FEET_INCHES +
+    Math.floor(offset / LENGTH_STEP_AFTER_ELEVEN_INCHES) *
+      LENGTH_STEP_AFTER_ELEVEN_INCHES
+  );
+}
+
+function alignLengthInchesUp(inches: number): number {
+  if (inches <= ELEVEN_FEET_INCHES) {
+    return (
+      Math.ceil(inches / LENGTH_STEP_TO_ELEVEN_INCHES) *
+      LENGTH_STEP_TO_ELEVEN_INCHES
+    );
+  }
+
+  const offset = inches - ELEVEN_FEET_INCHES;
+  return (
+    ELEVEN_FEET_INCHES +
+    Math.ceil(offset / LENGTH_STEP_AFTER_ELEVEN_INCHES) *
+      LENGTH_STEP_AFTER_ELEVEN_INCHES
+  );
+}
+
+function nextLengthAxisInches(inches: number): number {
+  if (inches < ELEVEN_FEET_INCHES) {
+    return inches + LENGTH_STEP_TO_ELEVEN_INCHES;
+  }
+
+  return inches + LENGTH_STEP_AFTER_ELEVEN_INCHES;
+}
+
+function snapLengthInchesToAxis(inches: number): number {
+  if (inches <= ELEVEN_FEET_INCHES) {
+    const rounded =
+      Math.round(inches / LENGTH_STEP_TO_ELEVEN_INCHES) *
+      LENGTH_STEP_TO_ELEVEN_INCHES;
+    return Math.min(rounded, ELEVEN_FEET_INCHES);
+  }
+
+  const offset = inches - ELEVEN_FEET_INCHES;
+  const snappedOffset =
+    Math.round(offset / LENGTH_STEP_AFTER_ELEVEN_INCHES) *
+    LENGTH_STEP_AFTER_ELEVEN_INCHES;
+  return ELEVEN_FEET_INCHES + snappedOffset;
+}
+
+function buildDefaultProgressionLengths(): string[] {
+  return generateLengthSteps(10 * 12 + 6, 16 * 12);
+}
+
+function buildDefaultProgressionWeights(): number[] {
+  return generateWeightSteps(90, 200);
+}
 
 /** Default progression ladder lengths (columns). */
-export const PROGRESSION_LENGTHS = [
-  "10'6",
-  "11'0",
-  "11'6",
-  "12'0",
-  "12'6",
-  "13'0",
-  "13'6",
-  "14'0",
-  "14'6",
-  "15'0",
-  "15'6",
-  "16'0",
-] as const;
+export const PROGRESSION_LENGTHS = buildDefaultProgressionLengths();
 
 /** Default progression weight ratings (rows). */
-export const PROGRESSION_WEIGHTS = [
-  90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200,
-] as const;
+export const PROGRESSION_WEIGHTS = buildDefaultProgressionWeights();
 
 export type ProgressionCellKey = `${string}|${number}`;
 
@@ -102,16 +153,16 @@ export function snapLengthToProgressionStep(length: string): string | null {
     return null;
   }
 
-  const snapped = Math.round(totalInches / LENGTH_STEP_INCHES) * LENGTH_STEP_INCHES;
-  return formatLengthFromTotalInches(snapped);
+  return formatLengthFromTotalInches(snapLengthInchesToAxis(totalInches));
 }
 
+/** Round weight up to the nearest 5 lb progression row. */
 export function snapWeightToProgression(weight: number): number | null {
   if (!Number.isFinite(weight) || weight <= 0) {
     return null;
   }
 
-  return Math.round(weight / WEIGHT_STEP) * WEIGHT_STEP;
+  return Math.ceil(weight / WEIGHT_STEP) * WEIGHT_STEP;
 }
 
 export function getProgressionCellKey(
@@ -146,12 +197,15 @@ function addPoleToCell(
 }
 
 function generateLengthSteps(minInches: number, maxInches: number): string[] {
-  const start =
-    Math.floor(minInches / LENGTH_STEP_INCHES) * LENGTH_STEP_INCHES;
-  const end = Math.ceil(maxInches / LENGTH_STEP_INCHES) * LENGTH_STEP_INCHES;
+  const start = alignLengthInchesDown(Math.max(0, minInches));
+  const end = alignLengthInchesUp(Math.max(start, maxInches));
   const steps: string[] = [];
 
-  for (let inches = start; inches <= end; inches += LENGTH_STEP_INCHES) {
+  for (
+    let inches = start, guard = 0;
+    inches <= end && guard < 500;
+    inches = nextLengthAxisInches(inches), guard += 1
+  ) {
     steps.push(formatLengthFromTotalInches(inches));
   }
 
@@ -163,7 +217,7 @@ function generateWeightSteps(minWeight: number, maxWeight: number): number[] {
   const end = Math.ceil(maxWeight / WEIGHT_STEP) * WEIGHT_STEP;
   const steps: number[] = [];
 
-  for (let weight = start; weight <= end; weight += WEIGHT_STEP) {
+  for (let weight = Math.max(WEIGHT_STEP, start); weight <= end; weight += WEIGHT_STEP) {
     steps.push(weight);
   }
 
