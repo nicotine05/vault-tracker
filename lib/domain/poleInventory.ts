@@ -772,26 +772,109 @@ export function pruneBagPoleIds(
   };
 }
 
-export function sortPolesForDisplay(poles: Pole[]): Pole[] {
+export type PoleSortKey = "brand" | "length" | "weight" | "flex";
+
+export const POLE_SORT_OPTIONS: { key: PoleSortKey; label: string }[] = [
+  { key: "brand", label: "Brand" },
+  { key: "length", label: "Length" },
+  { key: "weight", label: "Weight" },
+  { key: "flex", label: "Flex" },
+];
+
+function comparePoleFlex(left: Pole, right: Pole): number {
+  const leftRaw = left.flex?.trim() ?? "";
+  const rightRaw = right.flex?.trim() ?? "";
+
+  if (!leftRaw && !rightRaw) {
+    return 0;
+  }
+
+  if (!leftRaw) {
+    return 1;
+  }
+
+  if (!rightRaw) {
+    return -1;
+  }
+
+  const leftNum = Number(leftRaw);
+  const rightNum = Number(rightRaw);
+
+  if (Number.isFinite(leftNum) && Number.isFinite(rightNum)) {
+    return leftNum - rightNum;
+  }
+
+  return leftRaw.localeCompare(rightRaw, undefined, { numeric: true });
+}
+
+function comparePolesBySortKey(
+  left: Pole,
+  right: Pole,
+  sortKey: PoleSortKey,
+): number {
+  switch (sortKey) {
+    case "length": {
+      const leftInches = lengthToTotalInches(left.length) ?? Number.POSITIVE_INFINITY;
+      const rightInches =
+        lengthToTotalInches(right.length) ?? Number.POSITIVE_INFINITY;
+      if (leftInches !== rightInches) {
+        return leftInches - rightInches;
+      }
+      return left.weightRating - right.weightRating;
+    }
+    case "weight": {
+      if (left.weightRating !== right.weightRating) {
+        return left.weightRating - right.weightRating;
+      }
+      const leftInches = lengthToTotalInches(left.length) ?? 0;
+      const rightInches = lengthToTotalInches(right.length) ?? 0;
+      return leftInches - rightInches;
+    }
+    case "flex": {
+      const flexCompare = comparePoleFlex(left, right);
+      if (flexCompare !== 0) {
+        return flexCompare;
+      }
+      return formatPoleTitle(left).localeCompare(formatPoleTitle(right));
+    }
+    case "brand":
+    default: {
+      const brandCompare = getBrandName(left.brandId).localeCompare(
+        getBrandName(right.brandId),
+      );
+      if (brandCompare !== 0) {
+        return brandCompare;
+      }
+
+      const titleCompare = formatPoleTitle(left).localeCompare(
+        formatPoleTitle(right),
+      );
+      if (titleCompare !== 0) {
+        return titleCompare;
+      }
+
+      const leftInches = lengthToTotalInches(left.length) ?? 0;
+      const rightInches = lengthToTotalInches(right.length) ?? 0;
+      if (leftInches !== rightInches) {
+        return leftInches - rightInches;
+      }
+
+      return left.weightRating - right.weightRating;
+    }
+  }
+}
+
+export function sortPolesForDisplay(
+  poles: Pole[],
+  sortKey: PoleSortKey = "brand",
+): Pole[] {
   return [...poles].sort((left, right) => {
     const tierCompare = getPoleDisplayTier(left) - getPoleDisplayTier(right);
     if (tierCompare !== 0) {
       return tierCompare;
     }
 
-    const brandCompare = formatPoleTitle(left).localeCompare(
-      formatPoleTitle(right)
-    );
-    if (brandCompare !== 0) {
-      return brandCompare;
-    }
-
-    const lengthCompare = left.length.localeCompare(right.length);
-    if (lengthCompare !== 0) {
-      return lengthCompare;
-    }
-
-    return left.weightRating - right.weightRating;
+    return comparePolesBySortKey(left, right, sortKey);
   });
 }
 
